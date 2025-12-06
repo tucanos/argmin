@@ -114,7 +114,8 @@ where
         + ArgminScaledAdd<P, F, P>
         + ArgminMul<F, P>
         + ArgminConj
-        + ArgminZeroLike,
+        + ArgminZeroLike
+        + ArgminL2Norm<F>,
     G: ArgminL2Norm<F> + ArgminMul<F, P>,
     H: Clone + ArgminDot<P, P>,
     L: Clone + LineSearch<P, F> + Solver<O, IterState<P, G, (), (), (), F>>,
@@ -185,9 +186,15 @@ where
 
         // perform line search
         // TODO: Should the algorithm stop when search direction is close to 0?
+        let line_cost = state.get_cost();
+        if x.l2_norm() < F::epsilon() {
+            return Ok((
+                state.param(param).cost(line_cost),
+                None,
+            ));
+        }
         self.linesearch.search_direction(x);
 
-        let line_cost = state.get_cost();
 
         // Run solver
         let OptimizationResult {
@@ -196,7 +203,6 @@ where
             ..
         } = Executor::new(problem.take_problem().unwrap(), self.linesearch.clone())
             .configure(|state| state.param(param).gradient(grad).cost(line_cost))
-            .ctrlc(false)
             .run()?;
 
         problem.consume_problem(line_problem);
@@ -207,7 +213,7 @@ where
                 .cost(linesearch_state.get_cost()),
             None,
         ))
-    }
+    } 
 
     fn terminate(&mut self, state: &IterState<P, G, (), H, (), F>) -> TerminationStatus {
         if (state.get_cost() - state.get_prev_cost()).abs() < self.tol {
